@@ -1,0 +1,100 @@
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 60 11% 96%; /* #F7F7F5 */
+    --foreground: 0 0% 7%; /* #111111 */
+
+    --card: 0 0% 100%; /* #FFFFFF */
+    --card-foreground: 0 0% 7%; /* #111111 */
+
+    --popover: 0 0% 100%; 
+    --popover-foreground: 0 0% 7%;
+
+    --primary: 0 0% 7%; /* Near black */
+    --primary-foreground: 0 0% 100%; /* White */
+
+    --secondary: 0 0% 96%; /* Very light gray */
+    --secondary-foreground: 0 0% 7%;
+
+    --muted: 0 0% 96%;
+    --muted-foreground: 0 0% 40%; /* Gray text */
+
+    --accent: 215 14% 34%; /* Muted slate/blue */
+    --accent-foreground: 0 0% 100%;
+
+    --destructive: 0 65% 51%; /* Muted red */
+    --destructive-foreground: 0 0% 100%;
+
+    --success: 152 40% 40%; /* Muted green */
+    --success-foreground: 0 0% 100%;
+
+    --warning: 38 92% 50%;
+    --warning-foreground: 0 0% 7%;
+
+    --border: 0 0% 90%; /* #E5E5E5 */
+    --input: 0 0% 90%;
+    --ring: 0 0% 7%;
+
+    --radius: 0.25rem;
+
+    --sidebar-background: 60 11% 96%;
+    --sidebar-foreground: 0 0% 40%;
+    --sidebar-primary: 0 0% 7%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 0 0% 92%;
+    --sidebar-accent-foreground: 0 0% 7%;
+    --sidebar-border: 0 0% 90%;
+    --sidebar-ring: 0 0% 7%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans;
+    font-family: 'Inter', sans-serif;
+  }
+
+  .font-mono {
+    font-family: 'JetBrains Mono', monospace;
+  }
+}
+
+@layer components {
+  .terminal-text {
+    font-family: 'JetBrains Mono', monospace;
+    @apply text-xs leading-relaxed text-muted-foreground;
+  }
+
+  .data-cell {
+    font-family: 'JetBrains Mono', monospace;
+    @apply text-sm tabular-nums;
+  }
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: hsl(60 11% 96%);
+}
+
+::-webkit-scrollbar-thumb {
+  background: hsl(0 0% 80%);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: hsl(0 0% 60%);
+}
