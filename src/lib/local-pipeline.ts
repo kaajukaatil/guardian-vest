@@ -8,12 +8,15 @@
  *   - Bounded Delegation enforcement
  *   - Alpaca Paper Trading for real execution (optional)
  */
+
 import { fetchYahooQuote, toMarketData, type YahooQuote } from './yahoo-finance';
 import { createTradeIntent, createAnalysisIntent, createDelegationIntent, validateIntent, type Intent } from './intent-engine';
 import { evaluatePolicies, DEFAULT_POLICIES, type PolicyRule, type PolicyResult, type ExecutionContext } from './policy-engine';
 import { createGrant, validateDelegation, consumeGrant, type DelegationGrant, type DelegationValidation } from './delegation-engine';
 import { isAlpacaConfigured, submitOrder, type AlpacaOrder } from './alpaca-client';
+import { insertAuditLogs } from './api';
 import type { DataRow } from './data-context';
+import type { AuditLog } from '@/types/intellivest';
 
 // ─── Types ───────────────────────────────────────────────────────
 
@@ -311,8 +314,91 @@ export async function runLocalPipeline(
       },
     });
   }
+  
+  // -- Convert steps to audit logs and save to Supabase --
+  if (steps.length > 0) {
+    const auditLogs = steps.map(step => stepToAuditLog(step, symbol));
+    insertAuditLogs(auditLogs).catch(e => log(`Audit log save failed: ${e.message}`));
+  }
 
   return { success: true, ticker: symbol, steps };
+}
+
+// ─── Audit Log Conversion ───────────────────────────────────────
+
+function stepToAuditLog(step: PipelineStep, ticker: string): Omit<AuditLog, 'id'> {
+  const now = new Date().toISOString();
+  
+  switch (step.agent) {
+    case 'analyst':
+      return {
+        agent_id: 'analyst-001',
+        action: 'GENERATE_RECOMMENDATION',
+        input_summary: `Market data for ${ticker}`,
+        output_summary: `${step.data.action} recommendation, confidence ${(step.data.confidence as number || 0).toFixed(2)}`,
+        policy_result: 'N/A',
+        severity: 'info',
+        details: step.data,
+        created_at: now,
+      };
+    case 'intent':
+      return {
+        agent_id: 'intent-001',
+        action: 'VALIDATE_INTENT',
+        input_summary: `Intent for ${ticker}`,
+        output_summary: step.status === 'complete' ? 'Intent Validation PASSED' : `Intent Validation FAILED: ${((step.data.violations as any[]) || []).map(v => v.message).join(', ')}`,
+        policy_result: step.status === 'complete' ? 'PASS' : 'FAIL',
+        severity: step.status === 'complete' ? 'info' : 'warning',
+        details: step.data,
+        created_at: now,
+      };
+    case 'delegation':
+      return {
+        agent_id: 'manager-001',
+        action: 'DELEGATE_AUTHORITY',
+        input_summary: `Delegation check for ${ticker}`,
+        output_summary: step.status === 'complete' ? `Grant allocated: max ${step.data.maxQuantity} shares` : 'Delegation FAILED',
+        policy_result: step.status === 'complete' ? 'PASS' : 'FAIL',
+        severity: step.status === 'complete' ? 'info' : 'warning',
+        details: step.data,
+        created_at: now,
+      };
+    case 'risk':
+      return {
+        agent_id: 'risk-001',
+        action: 'VALIDATE_RECOMMENDATION',
+        input_summary: `Risk evaluation for ${ticker}`,
+        output_summary: step.status === 'complete' ? `APPROVED — all policies passed` : `REJECTED — ${(step.data.violations as string[])?.length || 0} violations`,
+        policy_result: step.status === 'complete' ? 'PASS' : 'FAIL',
+        severity: step.status === 'complete' ? 'info' : 'violation',
+        details: step.data,
+        created_at: now,
+      };
+    case 'trader':
+      return {
+        agent_id: 'trader-001',
+        action: 'EXECUTE_TRADE',
+        input_summary: `Execution instruction for ${ticker}`,
+        output_summary: step.data.source === 'ALPACA_PAPER' 
+          ? `Alpaca SUBMITTED @ ${step.data.status}, ID: ${step.data.transaction_id}` 
+          : step.data.reason as string || `EXECUTED @ $${step.data.execution_price}, ID: ${step.data.transaction_id}`,
+        policy_result: step.status === 'complete' ? 'PASS' : 'FAIL',
+        severity: step.status === 'complete' ? 'info' : 'warning',
+        details: step.data,
+        created_at: now,
+      };
+    default:
+      return {
+        agent_id: `${step.agent}-001`,
+        action: 'UNKNOWN_ACTION',
+        input_summary: `Processed ${ticker}`,
+        output_summary: `Status: ${step.status}`,
+        policy_result: 'N/A',
+        severity: 'info',
+        details: step.data,
+        created_at: now,
+      };
+  }
 }
 
 // ─── Dataset Pipeline ────────────────────────────────────────────
