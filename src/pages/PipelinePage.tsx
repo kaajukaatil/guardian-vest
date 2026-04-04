@@ -2,11 +2,13 @@ import { useState, useCallback } from 'react';
 import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { DataUpload } from '@/components/shared/DataUpload';
+import { AlpacaConfigPanel } from '@/components/shared/AlpacaConfigPanel';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { runLocalPipeline, type PipelineStep, type PipelineResult } from '@/lib/local-pipeline';
+import { runLocalPipeline, runDatasetPipeline, type PipelineStep, type PipelineResult } from '@/lib/local-pipeline';
 import { DEFAULT_POLICIES } from '@/lib/policy-engine';
 import { useData } from '@/lib/data-context';
+import { isAlpacaConfigured } from '@/lib/alpaca-client';
 import { cn } from '@/lib/utils';
 import { Play, BarChart3, ShieldCheck, ArrowRight, Cpu, FileCheck, Users } from 'lucide-react';
 
@@ -114,10 +116,41 @@ export default function PipelinePage() {
     setRunning(true);
 
     addLog(`Pipeline initiated for ${t}`);
+    addLog(isAlpacaConfigured() ? 'Alpaca Paper Trading: CONNECTED' : 'Execution mode: Simulation');
 
     if (useUploadedData && dataset.length > 0) {
       addLog(`Using uploaded dataset (${dataset.length} rows) as data source`);
-      // Synthetic dataset path (simplified)
+      setAnalystStatus('processing');
+
+      const pipelineCallbacks = {
+        onLog: addLog,
+        onStepStart: (agent: string) => {
+          if (agent === 'analyst') setAnalystStatus('processing');
+          if (agent === 'risk') { setIntentStatus('processing'); setRiskStatus('processing'); }
+          if (agent === 'trader') setTraderStatus('processing');
+        },
+      };
+
+      const results = await runDatasetPipeline(dataset, DEFAULT_POLICIES, pipelineCallbacks);
+
+      // Use the last result for display (or the first one with the matching ticker)
+      const matchResult = results.find(r => r.ticker === t) || results[0];
+      if (matchResult) {
+        for (const step of matchResult.steps) {
+          const s = step.status === 'complete' ? 'complete' as AgentStatus : 'error' as AgentStatus;
+          if (step.agent === 'analyst') setAnalystStatus(s);
+          if (step.agent === 'intent') setIntentStatus(s);
+          if (step.agent === 'delegation') setDelegationStatus(s);
+          if (step.agent === 'risk') setRiskStatus(s);
+          if (step.agent === 'trader') setTraderStatus(s);
+        }
+        setPipelineSteps(matchResult.steps);
+      }
+
+      if (results.length > 1) {
+        addLog(`\nProcessed ${results.length} tickers from dataset. Showing results for ${matchResult?.ticker || t}.`);
+      }
+      addLog('Dataset pipeline complete.');
       setRunning(false);
       return;
     }
@@ -167,7 +200,7 @@ export default function PipelinePage() {
           <div>
             <h1 className="font-sans text-xl font-semibold tracking-tight">Agent Pipeline</h1>
             <p className="text-xs text-muted-foreground mt-1">
-              Analyst → Intent → Delegation → Risk → Trader · Yahoo Finance
+              Analyst → Intent → Delegation → Risk → Trader · {isAlpacaConfigured() ? 'Alpaca Paper' : 'Yahoo Finance'}
             </p>
           </div>
           <div className="flex items-center gap-3">
@@ -184,8 +217,11 @@ export default function PipelinePage() {
           </div>
         </div>
 
-        {/* Data upload */}
-        <DataUpload />
+        {/* Config panels */}
+        <div className="grid grid-cols-2 gap-3">
+          <AlpacaConfigPanel />
+          <DataUpload />
+        </div>
 
         {/* Pipeline visualization */}
         <div className="flex items-center justify-center py-6 overflow-x-auto">
@@ -201,8 +237,8 @@ export default function PipelinePage() {
           <AgentNode name="Risk" description="Policy engine" icon={ShieldCheck} status={riskStatus}
             output={riskData ? (riskData.approved ? `Approved ✓\n${riskData.policiesChecked} policies checked` : `Blocked ✗\n${(riskData.violations as string[])?.join('\n')}`) : undefined} />
           <FlowArrow active={riskStatus === 'complete'} />
-          <AgentNode name="Trader" description="Execution engine" icon={Cpu} status={traderStatus}
-            output={traderData ? (traderData.reason as string || `${traderData.side} ${traderData.quantity}x ${traderData.ticker} @ $${traderData.execution_price}`) : undefined} />
+          <AgentNode name="Trader" description={isAlpacaConfigured() ? 'Alpaca Paper' : 'Execution engine'} icon={Cpu} status={traderStatus}
+            output={traderData ? (traderData.source === 'ALPACA_PAPER' ? `Alpaca Order: ${traderData.alpaca_order_id}\nStatus: ${traderData.status}\n${traderData.side} ${traderData.quantity}x ${traderData.ticker}` : traderData.reason as string || `${traderData.side} ${traderData.quantity}x ${traderData.ticker} @ $${traderData.execution_price}`) : undefined} />
         </div>
 
         {/* Policy evaluations detail */}

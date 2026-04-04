@@ -18,6 +18,12 @@ export default defineConfig(({ mode }) => ({
         rewrite: (path) => path.replace(/^\/api\/yahoo/, ''),
         secure: false,
       },
+      '/api/alpaca': {
+        target: 'https://paper-api.alpaca.markets',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api\/alpaca/, ''),
+        secure: false,
+      },
     },
   },
   plugins: [react(), mode === "development" && componentTagger()].filter(Boolean),

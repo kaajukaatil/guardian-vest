@@ -4,6 +4,7 @@
   "outputDirectory": "dist",
   "rewrites": [
     { "source": "/api/yahoo/(.*)", "destination": "/api/yahoo" },
+    { "source": "/api/alpaca/(.*)", "destination": "/api/alpaca" },
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ]
 }
